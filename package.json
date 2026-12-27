@@ -3,8 +3,11 @@
   "private": true,
   "description": "問いを立て、材料を集め、記事にまとめるための、手元で動く机",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/ryochang122/Zetema.git" },
-  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ryochang122/Zetema.git"
+  },
+  "version": "0.2.0",
   "type": "module",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

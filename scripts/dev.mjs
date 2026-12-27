@@ -1,5 +1,6 @@
 // npm run dev の入口。画面の組み立てとサーバーを一緒に動かし、コードが変わったら作り直す。
 import { spawn } from 'node:child_process'
+import { readdirSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
 import { build } from 'vite'
 import { openUrl } from './open.mjs'
@@ -49,16 +50,24 @@ function startServer() {
   void openOnce()
 }
 
-const watcher = await build({ logLevel: 'warn', build: { watch: {} } })
+// 組み立てに失敗しても、前の画面を消さない。古い部品は、起動して最初に組み立てられた時だけ片付ける。
+let made = new Set()
+const note = { name: 'note-files', writeBundle: (_, bundle) => { made = new Set(Object.keys(bundle)) } }
+const sweep = () => { for (const f of readdirSync('dist/assets')) if (!made.has(`assets/${f}`)) rmSync(`dist/assets/${f}`) }
+
+const watcher = await build({ logLevel: 'warn', plugins: [note], build: { watch: {}, emptyOutDir: false } })
 let failed = false
 watcher.on('event', (e) => {
   if (e.code === 'START') failed = false
   if (e.code === 'ERROR') {
     failed = true
-    console.error(`\n画面を組み立てられませんでした。直すと自動でやり直します。\n${e.error?.message ?? ''}`)
+    console.error(`\n画面を組み立てられませんでした。${server ? '前の画面のまま動いています。' : ''}直すと自動でやり直します。\n${e.error?.message ?? ''}`)
   }
   if (e.code === 'END' && !failed) {
     if (server) console.log('画面を組み立て直しました。ブラウザを再読み込みしてください。')
-    else startServer()
+    else {
+      sweep()
+      startServer()
+    }
   }
 })
