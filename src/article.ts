@@ -1,5 +1,6 @@
 import type { Article, Body, Card, Chapter, Inquiry, Part, PartType, Run, Stamp, Version, FixItem } from '../shared/types'
 import { uid } from './model'
+import { scopeTitle } from './tabledesk'
 
 /** 記事の中身を変える関数。画面にもブラウザにも頼らず、すべて新しい値を返す。 */
 
@@ -110,7 +111,7 @@ export const partOf = (d: Inquiry, id: string | null) => list(d).find((p) => p.i
 export const indexOf = (d: Inquiry, id: string) => list(d).findIndex((p) => p.id === id)
 
 export const newArticle = (d: Inquiry, now = new Date().toISOString()): Article =>
-  ({ title: d.title, answer: '', checkedAt: now, parts: [], todos: [], from: {} })
+  ({ title: scopeTitle(d, d.plan?.scope) || d.title, answer: '', checkedAt: now, parts: [], todos: [], from: {} })
 export function patchArticle(d: Inquiry, patch: Partial<Article>, now = new Date().toISOString()): Inquiry {
   const a = d.article ?? newArticle(d)
   return { ...d, article: { ...a, ...patch, ...(patch.answer !== undefined && patch.answer !== a.answer && keepAnswer(a, patch.answer, now)) } }

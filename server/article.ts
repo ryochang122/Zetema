@@ -4,6 +4,7 @@ import { citesOf, norm, plain, textOf } from '../src/article'
 import { inline } from '../src/paste'
 import { digits } from '../src/safehtml'
 import { arr, cards as readCards, line, obj, rows, str } from './plan'
+import { scopeName, tagCard } from '../src/tabledesk'
 
 /** 記事と図を作る時の、AIへの頼み方と、返事の確かめ方。 */
 
@@ -141,9 +142,11 @@ export function articlePrompt(doc: Inquiry, ask: ArticleAsk): { prompt: string; 
   const card = (id: string) => {
     const c = doc.cards[id]
     const from = [c.who, c.source?.file ?? c.source?.title, c.source?.page && `${c.source.page}ページ`].filter(Boolean).join('、')
-    return `- ${no.get(id)} [${KINDS[c.kind]}${c.imageId ? '、写真' : ''}${from ? `：${from}` : c.kind === 'memo' ? '' : '：出典なし'}] ${cut(c.text || '（説明のない写真）', 1500).replace(/\n+/g, ' ／ ')}`
+    return `- ${no.get(id)} [${KINDS[c.kind]}${c.imageId ? '、写真' : ''}${from ? `：${from}` : c.kind === 'memo' ? '' : '：出典なし'}] ${tagCard(doc, id)}${cut(c.text || '（説明のない写真）', 1500).replace(/\n+/g, ' ／ ')}`
   }
   const parts = [`# 調べている問い\n${doc.title}`]
+  const range = scopeName(doc, doc.plan?.scope)
+  if (range) parts.push(`# この記事の範囲\n「${range}」だけを書く記事です。範囲の外のことは、ほかの記事で書きます。`)
   if (doc.premises.length) parts.push(`# 前提\n${doc.premises.map((p) => `- ${p}`).join('\n')}`)
   if (ask.kind === 'answer') parts.push(`# 章ごとの、本人の結論\n${chapters.filter((c) => c.conclusion.trim()).map((c) => `## ${c.title}\n${c.conclusion}`).join('\n')}`)
   else if (chapter) parts.push(`# この章の題名\n${chapter.title}\n\n# この章の、本人の結論\n${chapter.conclusion || '（まだない）'}`)

@@ -8,10 +8,11 @@ import { clear, copy, copyOut, cutLines, nudge, pasteIn, pick as pickCards, pick
 import { setSpace } from './grab'
 import { near, shift as shiftCard } from './gist'
 import { nearest } from './links'
+import { cellAt, isTable, tableEdge, tableNear, tableShift } from './tabledesk'
 import * as m from './model'
 import { askClip, placeCheck, stepBlock } from './Reader'
 import {
-  foldAt, boarding, commit, get, openBoard, importFiles, importUrl, moveTo, newChapter, newMemo, newQuestion, openOut, setDest, setView, openSource, place, placeClip, redo, remove, reveal, set, tabHash, targets, tellLoose, undo, VIEWS, newTalk, } from './state'
+  foldAt, boarding, commit, get, openBoard, importFiles, importUrl, moveTo, newChapter, newMemo, newQuestion, openOut, setDest, setView, openSource, cellNow, goCell, pasteGrid, place, placeClip, redo, remove, reveal, set, tabHash, targets, tellLoose, undo, VIEWS, newTalk, } from './state'
 import { swapRead } from './ReadView'
 import { DESTS } from './out'
 import { dropPost, nextOut, shiftPost, stepPost } from './OutView'
@@ -44,6 +45,12 @@ export function onKey(e: KeyboardEvent) {
   const digit = e.shiftKey && !cmd && !e.altKey && s.clip ? /^Digit([1-5])$/.exec(e.code)?.[1] : undefined
   if (digit) return act(() => placeCheck(Number(digit)))
   if (boarding() && onBoardKey(e, act)) return
+  const table = !plan && isTable(s.doc)
+  const here = table ? cellNow() : undefined
+  if (table && (e.key === 'Home' || e.key === 'End') && !e.altKey && !document.activeElement?.closest('.reader, .chat, .rail')) {
+    const to = tableEdge(s.doc, here ?? s.focus, e.key === 'End', cmd)
+    return act(() => { if (to) goCell(to) })
+  }
   if (cmd) return
 
   const dir = DIR[e.key]
@@ -51,7 +58,7 @@ export function onKey(e: KeyboardEvent) {
     const id = plan && m.chapterOfKey(s.focus) ? s.focus : targets()[0]
     if (!id) return
     const was = get().doc!
-    const next = plan ? m.planNudge(was, id, dir) : shiftCard(was, id, dir, s.opened, s.flats)
+    const next = plan ? m.planNudge(was, id, dir) : isTable(was) ? tableShift(was, id, dir) : shiftCard(was, id, dir, s.opened, s.flats)
     commit(next, { focus: id })
     if (!plan) tellLoose(was, next)
     requestAnimationFrame(() => reveal(id))
@@ -63,8 +70,9 @@ export function onKey(e: KeyboardEvent) {
   if (button && (e.key === 'Enter' || e.key === ' ')) return
 
   if (dir && !(s.reader && document.activeElement?.closest('.reader'))) return act(() => {
-    const next = plan ? m.planNeighbor(s.doc!, s.focus, dir) : near(s.doc!, s.focus, dir, s.opened, s.flats)
+    const next = plan ? m.planNeighbor(s.doc!, s.focus, dir) : table ? tableNear(s.doc!, here ?? s.focus, dir) : near(s.doc!, s.focus, dir, s.opened, s.flats)
     if (!next) return
+    if (table && !s.doc!.cards[next]) return goCell(next)
     const selected = e.shiftKey ? [...new Set([...s.selected, ...(s.focus ? [s.focus] : []), next])].filter((id) => s.doc!.cards[id]) : []
     set({ focus: next, selected })
     reveal(next)
@@ -90,7 +98,11 @@ export function onKey(e: KeyboardEvent) {
       document.getElementById('ask')?.focus()
     })
     case 'c': case 'C': if (!plan) act(newTalk); return
-    case 'n': case 'N': return act(() => newMemo())
+    case 'n': case 'N': return act(() => {
+      if (!here) return newMemo()
+      const { q, row } = cellAt(s.doc!, here)
+      newMemo(q, row ? [row] : [])
+    })
     case 'q': case 'Q': return act(() => (plan ? newChapter() : newQuestion()))
     case 's': case 'S': return act(() => turn(e.shiftKey ? -1 : 1))
     case 'r': case 'R': return act(() => set({ panel: 'add' }))
@@ -328,6 +340,8 @@ export function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   if (files.length) void importFiles(files)
   else if (boarding() && pasteIn(text)) return
+  // 表の左上は空のことが多いので、前の空白を落とさずに渡す。
+  else if (pasteGrid(e.clipboardData!.getData('text/plain'))) return
   else if (m.isUrl(text)) void importUrl(text)
   else place([{ kind: 'memo', text }])
 }

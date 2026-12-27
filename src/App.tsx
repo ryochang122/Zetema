@@ -21,8 +21,10 @@ import { LeadsView, leadsTab } from './LeadsView'
 import { Reader } from './Reader'
 import { BigBar, Review } from './BigView'
 import { ReadSide, ReadView, swapRead } from './ReadView'
-import { closeInquiry, commit, dropped, get, rescue, TAB_NAME, tabHash, type Tab, importFiles, importUrl, openBoard, openInquiry, openOut, openResource, place, redo, removeArticle, removeResource, renameResource, set, setView, undo, useS, VIEW_NAME, VIEWS, type View } from './state'
+import { closeInquiry, commit, dropped, get, rescue, TAB_NAME, tabHash, type Tab, importFiles, importUrl, newArticleSlot, openBoard, openInquiry, openOut, openResource, place, redo, removeArticle, removeResource, renameResource, set, setLayout, setView, undo, useS, VIEW_NAME, VIEWS, type View } from './state'
+import { SlotBar } from './SlotBar'
 import { Stage } from './Stage'
+import { isTable } from './tabledesk'
 import { AutoText, composing, InlineEdit, MenuButton, mod } from './ui'
 
 export function App() {
@@ -127,11 +129,13 @@ function Work({ doc }: { doc: Inquiry }) {
         </Stage>
       ) : view === 'article' || reads ? (
         <Stage key="article" names={{ left: '', center: '記事', right: 'AIと直す' }} side="none" reader={reader && <Reader doc={doc} at={reader} />} chat={<ArticleSide doc={doc} />}>
+          <SlotBar doc={doc} />
           <ArticleView doc={doc} premises={<Premises doc={doc} />} />
         </Stage>
       ) : view === 'plan' ? (
         <PlanBoard doc={doc}>
           <Stage key="plan" names={{ left: '使っていない材料', center: '章', right: 'AIの案' }} side="unused" rail={<Unused doc={doc} hidden={!!reader} />} reader={reader && <Reader doc={doc} at={reader} />} chat={<Advice doc={doc} />}>
+            <SlotBar doc={doc} />
             <Premises doc={doc} />
             <Chapters doc={doc} />
           </Stage>
@@ -156,6 +160,8 @@ function DeskMenu({ doc }: { doc: Inquiry }) {
     { label: `この机のゴミ箱${n ? `（${n}）` : ''}`, run: () => set({ panel: 'bin' }) },
     { label: '大きな問いを見直す', run: () => set({ panel: 'review' }) },
     ...(doc.scout?.points && !doc.scout.on ? [{ label: '下見の地図を開く', run: () => { setView('desk'); commit({ ...get().doc!, scout: { ...get().doc!.scout!, on: true } }) } }] : []),
+    isTable(doc) ? { label: '列で整理する', sub: '小さな問いごとに、材料を縦に並べます', gap: true, run: () => setLayout(false) } : { label: '表で整理する', sub: 'いくつかを、同じ問いで比べます', gap: true, run: () => setLayout(true) },
+    ...(doc.article || doc.plan?.chapters.length ? [{ label: '別の記事を作る', sub: '同じ材料から、もう1本書きます', run: newArticleSlot }] : []),
     shut ? { label: '一覧に戻す', gap: true, run: () => void archive([doc.id], false) } : { label: 'しまう', gap: true, run: () => void archive([doc.id]) },
     ...(doc.article ? [{ label: '記事だけを消す', danger: true, gap: true, run: () => removeArticle() }] : []),
     { label: '問いごと消す…', danger: true, gap: !doc.article, run: () => void askDelete(doc.id) },

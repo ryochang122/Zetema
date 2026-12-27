@@ -3,6 +3,7 @@ import type { Article, Due, FileChange, Reply, Seg, ShelfItem, ShelfPatch } from
 import { api } from './api'
 import { patchArticle } from './article'
 import { uid } from './model'
+import { artId } from './slots'
 import { addMonth, type Reason, type Sort } from './review'
 import { index, type Indexed } from './search'
 import { commit, fail, get, onLeave, toast, undo, useS } from './state'
@@ -141,7 +142,7 @@ export function dropDue(x: ShelfItem, id: string) {
 /** 中身が今も正しいと確かめた日を残す。出ていたファイルの変化も、見たことにする。 */
 export function stillTrue() {
   const doc = get().doc!
-  const seen = (state.files[doc.id] ?? []).map((f) => f.key)
+  const seen = (state.files[artId(doc)] ?? []).map((f) => f.key)
   commit(patchArticle(doc, { checkedAt: new Date().toISOString(), seen: seen.length ? seen : undefined }))
   toast('確かめた日を今日にしました', { undo })
 }
@@ -149,12 +150,12 @@ export function stillTrue() {
 /** 一覧の要約に、開いている記事の今の値を重ねる。保存と読み直しを待たずに、理由と日付を合わせるため。 */
 export function useItem(id: string): ShelfItem | undefined {
   const item = useShelf((s) => s.items?.find((x) => x.id === id))
-  const a = useS((s) => (s.doc?.id === id ? s.doc.article : undefined))
+  const a = useS((s) => (s.doc && artId(s.doc) === id ? s.doc.article : undefined))
   return useMemo(() => (item && a ? { ...item, ...live(a) } : item), [item, a])
 }
 const live = (a: Article) => ({ checkedAt: a.checkedAt, seen: a.seen, answer: a.answer, todos: a.todos.filter((t) => !t.done).map((t) => t.text) })
 onLeave.add((d) => {
-  if (d.article) setShelf({ items: state.items?.map((x) => (x.id === d.id ? { ...x, ...live(d.article!), title: d.article!.title.trim() || d.title, updatedAt: d.updatedAt } : x)) ?? null })
+  if (d.article) setShelf({ items: state.items?.map((x) => (x.id === artId(d) ? { ...x, ...live(d.article!), title: d.article!.title.trim() || d.title, updatedAt: d.updatedAt } : x)) ?? null })
 })
 
 // 聞く ---------------------------------------------------------------------

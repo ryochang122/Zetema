@@ -7,7 +7,8 @@ import { api } from './api'
 import { revive } from './links'
 import { assign, checkOf, original, questionOf } from './checks'
 import { columnOf, UNUSED, updateCard } from './model'
-import { cancelNew, commit, dropped, get, importUrl, moveTo, openResource, openSource, remove, set, targets, used, useS } from './state'
+import { isTable, rowsFor, rowsOf, tableTab, toggleRow } from './tabledesk'
+import { cancelNew, commit, dropped, get, importUrl, moveTo, openResource, openSource, remove, set, targets, used, useS, writeNext } from './state'
 import { AutoText, composing, MenuButton, type Item } from './ui'
 
 export function select(id: string, add: boolean) {
@@ -54,6 +55,7 @@ export function menu(card: Card): Item[] {
     ...to.map((q, i) => ({
       label: `${many}「${q.text || '名前のない問い'}」へ移す`, hint: i < 9 ? String(i + 1) : undefined, gap: i === 0, run: () => moveTo(q.id, ids),
     })),
+    ...(!plan && isTable(doc!) ? rowsOf(doc!).map((r, i) => ({ label: `${r.text}の材料`, on: ids.every((id) => rowsFor(doc!, doc!.cards[id]).includes(r.id)), gap: i === 0, run: () => commit(toggleRow(get().doc!, ids, r.id)) })) : []),
     { label: plan ? `${many}「まだ使っていない材料」へ戻す` : `${many}未整理へ移す`, hint: '0', run: () => moveTo(plan ? UNUSED : INBOX, ids) },
     ...(['fact', 'view', 'memo'] as Kind[]).map((k, i) => ({ label: KINDS[k], on: card.kind === k, gap: i === 0, run: () => setKind(ids, k) })),
     { label: `${many}消す`, hint: '⌫', danger: true, gap: true, run: () => remove(ids) },
@@ -194,6 +196,13 @@ export function Editor({ card }: { card: Card }) {
         e.stopPropagation()
         if (composing(e)) return
         if (e.key === 'Escape') done(false)
+        // 表では、Tabで決めて隣のマスへ進む。欄が2つある材料では、先に次の欄へ移る。
+        const cell = e.key === 'Tab' && card.kind === 'memo' && e.currentTarget.closest<HTMLElement>('[data-cell]')?.dataset.cell
+        if (cell && tableTab(get().doc!, cell, e.shiftKey)) {
+          e.preventDefault()
+          done(true)
+          writeNext(cell, e.shiftKey)
+        }
         if (e.key === 'Enter' && !e.shiftKey && (e.target instanceof HTMLInputElement || !e.altKey)) {
           e.preventDefault()
           done(true)
@@ -202,7 +211,7 @@ export function Editor({ card }: { card: Card }) {
     >
       <AutoText autoFocus aria-label="材料の文" value={text} onChange={setText} placeholder="気づいたことを書く" onFocus={(e) => e.target.setSelectionRange(text.length, text.length)} />
       {card.kind !== 'memo' && <input aria-label="誰の記述か" value={who} onChange={(e) => setWho(e.target.value)} placeholder="誰の記述か" />}
-      <p className="meta">Enterで決定、Shift + Enterで改行</p>
+      <p className="meta">Enterで決定、Shift + Enterで改行{card.kind === 'memo' && isTable(get().doc!) && get().view === 'desk' && columnOf(get().doc!, card.id) !== INBOX && '、Tabで隣のマスへ'}</p>
     </div>
   )
 }

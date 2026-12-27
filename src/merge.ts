@@ -1,12 +1,17 @@
 import { INBOX, type Inquiry, type Part } from '../shared/types'
 import { textOf } from './article'
 import { addCards } from './model'
+import { openSlot } from './slots'
 
 /**
  * 同じ問いを二つのタブで直した時に、両方の変更を合わせる。baseは、分かれる前の中身。
  * 片方だけが変えた所は、変えた方を使う。両方が同じ文を変えた時は手元の文を残し、もう一方の文は未整理にメモとして置く。
  */
 export function merge(base: Inquiry, mine: Inquiry, theirs: Inquiry): { doc: Inquiry; clashes: number } {
+  // 別々の記事を開いていた時は、手元で開いている記事にそろえてから合わせる。
+  const slot = mine.slot ?? ''
+  if (Array.isArray(base.questions)) base = openSlot(base, slot)
+  theirs = openSlot(theirs, slot)
   const lost: string[] = []
   const doc = join(base, mine, theirs, [], lost) as Inquiry
   const out = tidy({ ...doc, rev: theirs.rev, updatedAt: theirs.updatedAt })

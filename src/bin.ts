@@ -100,4 +100,5 @@ export function nameOf(x: Removed): string {
 }
 
 /** この材料を根拠にしている、記事のブロックの数 */
-export const citedBy = (d: Inquiry, ids: string[]) => (d.article?.parts ?? []).filter((p: Part) => !p.draft && citesOf(p).some((c) => ids.includes(c))).length
+/** 開いていない記事の分も数える。 */
+export const citedBy = (d: Inquiry, ids: string[]) => [d.article, ...(d.others ?? []).map((s) => s.article)].flatMap((a) => a?.parts ?? []).filter((p: Part) => !p.draft && citesOf(p).some((c) => ids.includes(c))).length

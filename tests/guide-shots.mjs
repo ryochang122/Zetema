@@ -26,7 +26,7 @@ const save = async (name, parts) => {
   }, parts)
   writeFileSync(new URL(`../src/shots/${name}.webp`, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
 }
-for (const name of ['scout', 'checks', 'leads', 'read', 'pick', 'next', 'back']) await save(name, [[png(name), 0, 1200]])
+for (const name of ['scout', 'checks', 'leads', 'read', 'pick', 'next', 'back', 'table']) await save(name, [[png(name), 0, 1200]])
 // 会話は縦長なので、履歴と頼み方の2枚を並べる。
 await save('chat', [[png('chat-1'), 0, 592], [png('chat-2'), 608, 592]])
 await browser.close()

@@ -17,6 +17,7 @@ import { useDraft } from './draft'
 import { AutoText, composing, MenuButton, useKeepPlace } from './ui'
 import { Waiting } from './Waiting'
 import { addImages, addTodo, applyRewrite, askAnswer, askRecast, backRecast, bodiesOf, dropRewrite, fixPart, keepChapter, putSources, setTodos, showCites, stopRecast, stopWriting, working, writeChapters, writing } from './writing'
+import { artId } from './slots'
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' })
 
@@ -46,15 +47,15 @@ export function ArticleView({ doc, premises }: { doc: Inquiry; premises: ReactNo
   useKeepPlace(ref, '.part, .art-head > *')
   const has = !!doc.article
   useLayoutEffect(() => {
-    if (has && ref.current) ref.current.scrollTop = places.get(doc.id) ?? 0
-  }, [doc.id, has])
+    if (has && ref.current) ref.current.scrollTop = places.get(artId(doc)) ?? 0
+  }, [artId(doc), has])
   const look = useS((s) => s.look)
   if (!doc.article) return <Begin doc={doc} />
   if (look === 'draft' && openRecast(doc)) return <Draft doc={doc} premises={premises} />
   if (typeof look === 'number' && doc.article.olds?.[look]) return <Old doc={doc} at={look} />
   return (
     <Labels value={labels}>
-      <div ref={ref} className={`article${doc.article.hideCites ? ' quiet' : ''}`} onScroll={(e) => places.set(doc.id, e.currentTarget.scrollTop)} onClick={onCite} onMouseDown={(e) => {
+      <div ref={ref} className={`article${doc.article.hideCites ? ' quiet' : ''}`} onScroll={(e) => places.set(artId(doc), e.currentTarget.scrollTop)} onClick={onCite} onMouseDown={(e) => {
         // 余白を押したら、選んでいるものを外す。
         if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('paper')) set({ part: null, cite: null, slash: null, peek: null })
       }}>
@@ -151,7 +152,7 @@ function Head({ doc, premises }: { doc: Inquiry; premises: ReactNode }) {
         onChange={(title) => write(patchArticle(get().doc!, { title: title.replace(/\n/g, ' ') }), 'title')} onKeyDown={(e) => down(e, () => document.getElementById('answer')?.focus())} />
       <div className="answer-box">
         <label htmlFor="answer">今の答え</label>
-        <AutoText id="answer" placeholder="問い全体への答えを、自分の言葉で" value={a.answer} onFocus={() => set({ part: null, cite: null })}
+        <AutoText id="answer" placeholder={doc.plan?.scope?.rows || doc.plan?.scope?.qs ? "この記事で分かったことを、自分の言葉で" : "問い全体への答えを、自分の言葉で"} value={a.answer} onFocus={() => set({ part: null, cite: null })}
           onChange={(answer) => write(patchArticle(get().doc!, { answer }), 'answer')}
           onKeyDown={(e) => down(e, () => (get().doc!.article!.parts[0] ? enter(get().doc!.article!.parts[0].id, 'start') : addAt(0, false)))} />
         {waiting ? <Waiting id="answer" text="章の結論から案を考えています" /> : !open ? (

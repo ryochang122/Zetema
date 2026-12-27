@@ -1,5 +1,6 @@
 import { KINDS, type Advice, type Chapter, type Draft, type Inquiry, type Note, type NoteKind, type Outline, type PlanAsk } from '../shared/types'
 import { linkLine } from './ai'
+import { inScope, scopeName, tagCard } from '../src/tabledesk'
 
 /** 組み立てる時のAIへの頼み方と、返事の確かめ方。返事は候補として渡すだけで、章には書き込まない。 */
 
@@ -50,15 +51,17 @@ ${n}章の「自分の結論」の案を、2つか3つ出してください。
 
 /** 材料の長いidの代わりに、短い番号で渡す。返事の番号は、実在するものだけをidに戻す。 */
 export function planPrompt(doc: Inquiry, ask: PlanAsk): { prompt: string; ids: Map<string, string> } {
-  const list = Object.values(doc.columns).flat().filter((id) => doc.cards[id])
+  const list = Object.values(doc.columns).flat().filter((id) => doc.cards[id] && inScope(doc, id))
   const no = new Map(list.map((id, i) => [id, `m${i + 1}`]))
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s)
   const line = (id: string) => {
     const c = doc.cards[id]
     const from = [c.who, c.source?.file ?? c.source?.title, c.source?.page && `${c.source.page}ページ`].filter(Boolean).join('、')
-    return `- ${no.get(id)} [${KINDS[c.kind]}${from ? `：${from}` : c.kind === 'ai' ? '：出典なし' : ''}] ${cut(c.text || '（写真）', 700).replace(/\n+/g, ' ')}`
+    return `- ${no.get(id)} [${KINDS[c.kind]}${from ? `：${from}` : c.kind === 'ai' ? '：出典なし' : ''}] ${tagCard(doc, id)}${cut(c.text || '（写真）', 700).replace(/\n+/g, ' ')}`
   }
   const parts = [`# 調べている問い\n${doc.title}`]
+  const range = scopeName(doc, doc.plan?.scope)
+  if (range) parts.push(`# この記事の範囲\n「${range}」だけを書く記事です。範囲の外のことは、ほかの記事で書きます。`)
   if (doc.premises.length) parts.push(`# 前提\n${doc.premises.map((p) => `- ${p}`).join('\n')}`)
   const chapters = doc.plan?.chapters ?? []
   if (ask.kind === 'outlines') {

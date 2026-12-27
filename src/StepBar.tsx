@@ -20,7 +20,7 @@ export function runStep(s: Step, q?: string) {
     case 'read': return void readLead(s.lead)
     case 'pick': return readPicks(s.resource, q)
     case 'choose': return showLeads(q ?? null)
-    case 'seek': return q ? seek(q, s.check ? { id: s.check, text: s.text } : undefined) : undefined
+    case 'seek': return q ? seek(q, s.check ? { id: s.check, text: s.text } : undefined, s.gap && s.text) : undefined
   }
 }
 

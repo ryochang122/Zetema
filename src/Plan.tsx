@@ -11,6 +11,7 @@ import { conclusionKey, moveChapter, moveToChapter, planColumns, planFromQuestio
 import { dropped,
   askPlan, backToDesk, chooseOutline, commit, get, newChapter, newMemo, reveal, set, setView, skipNote, toast, undo, useS, writeConclusion,
 } from './state'
+import { cellOf, beyond, isTable, planFromTable, rowsOf } from './tabledesk'
 import { AutoText, composing, InlineEdit, MenuButton } from './ui'
 import { Waiting } from './Waiting'
 import { writeChapters } from './writing'
@@ -52,6 +53,7 @@ export function Unused({ doc, hidden }: { doc: Inquiry; hidden: boolean }) {
   const [at, drop] = useNativeDrop(UNUSED, false)
   const hot = useHot(UNUSED)
   const none = !Object.keys(doc.cards).length
+  const far = beyond(doc)
   return (
     <section ref={setNodeRef} data-col={UNUSED} className={`unused${hot || at !== null ? ' hot' : ''}`} aria-label="まだ使っていない材料" inert={hidden} {...drop}>
       <header>
@@ -62,6 +64,7 @@ export function Unused({ doc, hidden }: { doc: Inquiry; hidden: boolean }) {
       {busy.map((b, i) => <p key={i} className="loading busy" role="status"><span className="spin" /><span className="meta">{b}</span></p>)}
       {!ids.length && at === null && <p className="hint">{none ? '材料はまだありません。「広げる」で集めると、ここに出ます。' : 'すべての材料を章に使っています。'}</p>}
       <Cards doc={doc} col={UNUSED} ids={ids} at={at} />
+      {(far > 0 || doc.plan?.scope?.all) && <button type="button" className="btn small text far" onClick={() => { const d = get().doc!; const { all, ...scope } = d.plan!.scope!; commit({ ...d, plan: { ...d.plan!, scope: all ? scope : { ...scope, all: true } } }) }}>{far > 0 ? `範囲の外の材料も出す（${far}枚）` : '範囲の外の材料を隠す'}</button>}
     </section>
   )
 }
@@ -71,7 +74,7 @@ export function Chapters({ doc }: { doc: Inquiry }) {
   const chapters = doc.plan?.chapters ?? []
   return (
     <div className="chapters">
-      {!chapters.length && <Start doc={doc} />}
+      {!chapters.length && (isTable(doc) && !doc.plan?.scope && rowsOf(doc).length > 0 && Object.keys(doc.cards).length > 0 ? <Pick doc={doc} /> : <Start doc={doc} />)}
       <SortableContext items={chapters.map((c) => `q:${c.id}`)} strategy={verticalListSortingStrategy}>
         <div className="chapter-list">
           {chapters.map((c, i) => <ChapterView key={c.id} c={c} i={i} last={i === chapters.length - 1} ids={cols[c.id] ?? []} doc={doc} />)}
@@ -84,9 +87,42 @@ export function Chapters({ doc }: { doc: Inquiry }) {
   )
 }
 
+/** 表から記事にする時は、先に範囲を選ぶ。行を選べばそのものの記事に、小さな問いを選べば横に比べる記事になる。 */
+function Pick({ doc }: { doc: Inquiry }) {
+  const [by, setBy] = useState<'rows' | 'qs' | 'all'>('rows')
+  const [on, setOn] = useState<string[]>([])
+  const rows = rowsOf(doc)
+  const list = by === 'rows' ? rows.map((r) => ({ ...r, n: doc.questions.reduce((n, q) => n + cellOf(doc, q.id, r.id).length, 0) }))
+    : by === 'qs' ? doc.questions.map((q) => ({ id: q.id, text: q.text, n: rows.reduce((n, r) => n + cellOf(doc, q.id, r.id).length, 0) })) : []
+  const waiting = useS((s) => s.waiting.length > 0)
+  const ready = by === 'all' || on.length > 0
+  const scope = { [by]: list.map((x) => x.id).filter((id) => on.includes(id)) }
+  return (
+    <div className="start pick">
+      <h2>どの範囲を、1本の記事にしますか</h2>
+      <div className="seg" role="radiogroup" aria-label="記事の範囲">
+        {([['rows', '比べるものを選ぶ'], ['qs', '小さな問いを選ぶ'], ['all', '全体']] as const).map(([k, name]) => <button key={k} type="button" role="radio" aria-checked={by === k} onClick={() => { setBy(k); setOn([]) }}>{name}</button>)}
+      </div>
+      <p className="meta">{{ rows: '1つ選ぶと、そのものだけの記事に。2つ以上選ぶと、比べる記事になります。', qs: '選んだ問いの答えを、比べるものの順に並べます。', all: '小さな問いの順に、すべての材料を並べます。' }[by]}</p>
+      {list.length > 0 && <div className="pick-list" role="group" aria-label="記事に入れるもの">
+        {list.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={on.includes(x.id)} disabled={!x.n} title={x.n ? undefined : 'まだ材料がありません'} onClick={() => setOn(on.includes(x.id) ? on.filter((y) => y !== x.id) : [...on, x.id])}>{x.text}<span className="num">{x.n}枚</span></button>)}
+      </div>}
+      <div className="ways">
+        <button type="button" className="btn primary" disabled={!ready} onClick={() => commit(by === 'all' ? planFromQuestions(doc) : planFromTable(doc, scope))}>章にする</button>
+        <button type="button" className="btn text" disabled={!ready || waiting} onClick={() => {
+          // 範囲を決めてから頼むので、AIに渡すのも、その範囲の材料だけになる。
+          commit({ ...doc, plan: { chapters: [], scope: by === 'all' ? {} : scope } })
+          void askPlan('outlines')
+        }}>AIに筋を提案してもらう</button>
+      </div>
+    </div>
+  )
+}
+
 function Start({ doc }: { doc: Inquiry }) {
   const waiting = useS((s) => s.waiting.includes('outlines'))
   const cards = Object.keys(doc.cards).length
+  const scope = doc.plan?.scope
   if (!doc.questions.length && !cards) {
     return (
       <div className="start">
@@ -102,12 +138,13 @@ function Start({ doc }: { doc: Inquiry }) {
       <p>「{doc.title}」に、どの順番で答えるかを決めます。後からいくらでも並べ替えられます。</p>
       <div className="ways">
         {doc.questions.length > 0 && (
-          <button type="button" className="btn primary" onClick={() => commit(planFromQuestions(doc))}>今の問いの並びのまま章にする</button>
+          <button type="button" className="btn primary" onClick={() => commit(scope?.rows || scope?.qs ? planFromTable(doc, scope) : planFromQuestions(doc))}>今の問いの並びのまま章にする</button>
         )}
         {cards > 0 && (
           <button type="button" className={`btn${doc.questions.length ? '' : ' primary'}`} disabled={waiting} onClick={() => void askPlan('outlines')}>AIに筋を提案してもらう</button>
         )}
       </div>
+      {scope && <button type="button" className="btn small text" disabled={waiting} onClick={() => { const { plan: _, ...rest } = get().doc!; commit(rest) }}>記事の範囲を選び直す</button>}
       {(waiting || !!doc.advice?.outlines?.length) && <p className="meta">右の「筋の候補」から選ぶと、章立てになります。</p>}
     </div>
   )

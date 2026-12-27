@@ -69,7 +69,7 @@ export function Stage({ side, rail, reader, chat, names, children }: { side: 'ra
     <div ref={ref} className={`stage${narrow ? ` one show-${pane}` : ''}`}
       // 隠れている欄にキーで移った時は、その欄を出す。
       onFocusCapture={(e) => {
-        if (!narrow) return
+        if (!narrow || !ref.current) return
         const at = [...ref.current!.children].findIndex((c) => c.contains(e.target))
         const el = ref.current!.children[at] as HTMLElement | undefined
         const to = el?.dataset.pane as Pane | undefined

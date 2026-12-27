@@ -8,6 +8,8 @@ import { CardView } from './CardView'
 import { Checks, Guess } from './ChecksView'
 import { ScoutView } from './ScoutView'
 import { gistOf } from './gist'
+import { isTable } from './tabledesk'
+import { TableDesk } from './TableView'
 import { Answer, GistCards } from './GistView'
 import { Icon } from './icons'
 import { moveCards, moveQuestion, removeQuestion } from './model'
@@ -15,6 +17,7 @@ import { ask, commit, foldAll, get, newMemo, newQuestion, openBoard, set, showLe
 import { composing, MenuButton } from './ui'
 
 export function Desk({ doc }: { doc: Inquiry }) {
+  if (isTable(doc) && !doc.scout?.on) return <TableDesk doc={doc} />
   return (
     <Board
       doc={doc}
@@ -151,7 +154,7 @@ export function QuestionInput({ q }: { q: Question }) {
   )
 }
 
-function Inbox({ ids, doc }: { ids: string[]; doc: Inquiry }) {
+export function Inbox({ ids, doc }: { ids: string[]; doc: Inquiry }) {
   const { setNodeRef } = useDroppable({ id: 'q:inbox', data: { type: 'inbox', col: INBOX } })
   const [at, drop] = useNativeDrop(INBOX, true)
   const hot = useS((s) => !!s.dragging.length && !!s.cols?.[INBOX]?.includes(s.dragging[0]))
@@ -172,10 +175,11 @@ function Inbox({ ids, doc }: { ids: string[]; doc: Inquiry }) {
         {ids.length > 0 && <span className="n">{ids.length}枚</span>}
         <kbd title="0キーで、選んだ材料をここへ移す">0</kbd>
         <span className="meta">どの問いに置くかは、後で決められます</span>
-        <button type="button" className="btn text" onClick={() => newQuestion()}>
+        {/* 表では、列の右端で足す。 */}
+        {!(isTable(doc) && doc.questions.length > 0) && <button type="button" className="btn text" onClick={() => newQuestion()}>
           <Icon name="plus" />
           問いを足す<kbd>Q</kbd>
-        </button>
+        </button>}
         <button type="button" className="btn text" onClick={() => newMemo(INBOX)}>
           <Icon name="plus" />
           メモを書く<kbd>N</kbd>

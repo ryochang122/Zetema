@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 import { INBOX, type Advice, type Card, type Dest, type Check, type Feature, type Inquiry, type LeadMark, type Message, type Mode, type Outline, type Picks, type PlanAsk, type Resource, type Source, type Talk } from '../shared/types'
 import { api, ApiError } from './api'
 import { citedBy, putBack, track } from './bin'
+import { artId, dropSlot, newSlotId, openSlot, slotName, slotsOf, splitId } from './slots'
+import { addGrid, cellAt, guess, isCell, isTable, readGrid, rowNames, rowsFor, tableTab } from './tabledesk'
 import * as flip from './flip'
 import { merge } from './merge'
 import { boardOf, borrow, cardsOn, giveBack, guestsOf, linksOn } from './links'
@@ -181,9 +183,9 @@ export function useS<T>(pick: (s: State) => T): T {
 
 // 取り消し -------------------------------------------------------------
 
-type Shape = Pick<Inquiry, 'title' | 'premises' | 'questions' | 'columns' | 'cards' | 'links' | 'boards' | 'resources' | 'plan' | 'article' | 'outs' | 'removed' | 'leads' | 'big' | 'scout'>
+type Shape = Pick<Inquiry, 'title' | 'premises' | 'questions' | 'columns' | 'cards' | 'links' | 'boards' | 'resources' | 'plan' | 'article' | 'outs' | 'removed' | 'leads' | 'big' | 'scout' | 'layout' | 'rows' | 'slot' | 'others'>
 const shape = (d: Inquiry): Shape => ({
-  title: d.title, premises: d.premises, questions: d.questions, columns: d.columns, cards: d.cards, links: d.links, boards: d.boards, resources: d.resources, plan: d.plan, article: d.article, outs: d.outs, removed: d.removed, leads: d.leads, big: d.big, scout: d.scout,
+  title: d.title, premises: d.premises, questions: d.questions, columns: d.columns, cards: d.cards, links: d.links, boards: d.boards, resources: d.resources, plan: d.plan, article: d.article, outs: d.outs, removed: d.removed, leads: d.leads, big: d.big, scout: d.scout, layout: d.layout, rows: d.rows, slot: d.slot, others: d.others,
 })
 let past: Shape[] = []
 let future: Shape[] = []
@@ -252,6 +254,8 @@ export function write(next: Inquiry, key = '', extra: Partial<State> = {}) {
 
 /** 取り消した所が見えるように、変わった方の画面へ移る。 */
 function where(now: Inquiry, to: Shape): Partial<State> {
+  if ((now.slot ?? '') !== (to.slot ?? '')) return { ...NO_PART, look: null, ...(state.view === 'read' || state.view === 'out' ? { view: 'article' as const } : {}) }
+  if (now.layout !== to.layout || now.rows !== to.rows) return { view: 'desk', board: null }
   if (now.outs !== to.outs && now.article === to.article) {
     const dest = (['html', 'md', 'note', 'x'] as const).find((k) => now.outs?.[k] !== to.outs?.[k])
     return { view: 'out', ...(dest && { dest }) }
@@ -288,12 +292,19 @@ function at(now: Shape | Inquiry, to: Shape): Partial<State> {
   return { slash: null, peek: null, look: null, part: part ?? (state.part && b.some((p) => p.id === state.part) ? state.part : null) }
 }
 
+/** AIの案とコピー済みの控えは取り消しの対象ではない。別の記事に戻る時は、その記事のものに替える。 */
+function restored(doc: Inquiry, to: Shape): Inquiry {
+  if ((doc.slot ?? '') === (to.slot ?? '')) return { ...doc, ...to }
+  const own = doc.others?.find((s) => s.id === (to.slot ?? ''))
+  return { ...doc, ...to, advice: own?.advice, sent: own?.sent }
+}
+
 export function undo() {
   const prev = past.at(-1)
   if (!prev || !state.doc) return
   past = past.slice(0, -1)
   future = [...future, shape(state.doc)]
-  show({ ...state.doc, ...prev }, { toast: null, editing: null, ...where(state.doc, prev) })
+  show(restored(state.doc, prev), { toast: null, editing: null, ...where(state.doc, prev) })
   remember()
 }
 
@@ -318,7 +329,7 @@ export function redo() {
   if (!next || !state.doc) return
   future = future.slice(0, -1)
   past = [...past, shape(state.doc)]
-  show({ ...state.doc, ...next }, { editing: null, ...where(state.doc, next) })
+  show(restored(state.doc, next), { editing: null, ...where(state.doc, next) })
   remember()
 }
 
@@ -505,7 +516,7 @@ function transition(run: () => void) {
   document.startViewTransition(() => flushSync(run)).ready.catch(() => {})
 }
 
-const hash = () => (state.doc ? `#${state.doc.id}${state.view === 'desk' ? (state.board ? `/desk/${state.board}` : '') : `/${state.view}`}${state.view === 'out' ? `/${state.dest}` : ''}` : '')
+const hash = () => (state.doc ? `#${state.view === 'desk' ? state.doc.id : artId(state.doc)}${state.view === 'desk' ? (state.board ? `/desk/${state.board}` : '') : `/${state.view}`}${state.view === 'out' ? `/${state.dest}` : ''}` : '')
 /** 開いている画面を場所の欄にも残し、開き直しと「戻る」で同じ画面に戻れるようにする。 */
 const remember = () => {
   if (state.doc && location.hash !== hash()) history.pushState(null, '', hash())
@@ -551,16 +562,71 @@ export function setDest(dest: Dest) {
   remember()
 }
 
+// 1つの問いから作る、何本かの記事 -------------------------------------------
+
+/** なくなった記事へのリンクからは、いま開いている記事を開く。 */
+const toSlot = (d: Inquiry, slot: string) => (slotsOf(d).some((s) => s.id === slot) ? openSlot(d, slot) : d)
+
+/** 記事を替える。清書やAIの返事を待っている間は、届く先がなくなるので替えない。 */
+function swapArticle(next: Inquiry, extra: Partial<State> = {}): boolean {
+  if (next === state.doc) return true
+  if (state.waiting.length || state.queued.length) {
+    toast('AIの返事を待っています。届くか、止めてから、ほかの記事に移れます', { tone: 'error' })
+    return false
+  }
+  set({ doc: tidyAdvice(next), selected: [], focus: null, editing: null, editingQuestion: null, look: null, planErrors: {}, cols: null, dragging: [], ...NO_PART, ...extra })
+  scheduleSave()
+  return true
+}
+export const openArticle = (slot: string) => {
+  const ok = swapArticle(toSlot(state.doc!, slot))
+  if (ok && state.view !== 'desk') remember()
+  return ok
+}
+/** 別の記事を、範囲を選ぶ所から始める。 */
+export function newArticleSlot() {
+  if (!swapArticle(openSlot(state.doc!, newSlotId()))) return
+  if (state.view === 'plan') remember()
+  else setView('plan')
+}
+/** 開いている記事を、章立てごとやめる。机の材料は残る。 */
+export function dropArticleSlot() {
+  const doc = state.doc!
+  const name = slotName(doc, slotsOf(doc).find((s) => s.id === (doc.slot ?? ''))!)
+  past = [...past.slice(-199), shape(doc)]
+  future = []
+  if (!swapArticle(dropSlot(doc), { canUndo: true, canRedo: false, ...(state.view !== 'plan' && !dropSlot(doc).article ? { view: 'plan' as const } : {}) })) {
+    past = past.slice(0, -1)
+    return
+  }
+  remember()
+  toast(`「${name}」を、章ごと消しました。机の材料は残っています`, { undo })
+}
+
+// 並べ方 ---------------------------------------------------------------
+
+/** 列と表を行き来する。行と、材料に付いた行は、列に戻しても残す。 */
+export function setLayout(table: boolean) {
+  const { layout: _, ...rest } = state.doc!
+  const ids = rest.questions.flatMap((q) => rest.columns[q.id])
+  if (state.view !== 'desk' || state.board) openBoard(null)
+  commit(table ? guess({ ...rest, layout: 'table' }, ids) : rest, { selected: [] })
+  if (table) used('table')
+  toast(table ? '表で整理します。材料はそのままです' : '列で整理します。表の行は残っているので、いつでも戻せます', { undo })
+}
+
 /** 続けて行き来した時に、前の移動が後から届いて、最後の行き先を上書きしないための番号 */
 let trip = 0
 
-export async function openInquiry(id: string, view: View = 'desk', part?: string) {
+export async function openInquiry(at: string, view: View = 'desk', part?: string) {
+  const [id, slot] = splitId(at)
   const mine = ++trip
   const dest = view === 'out' && isDest(part) ? part : state.dest
   const jump = part && view === 'read' ? { part, nonce: Date.now() } : null
   if (state.doc?.id === id && view === 'desk') return openBoard(part ?? null)
+  if (state.doc?.id === id && !openArticle(slot)) return remember()
   if (state.doc?.id === id) return view === 'out' ? (state.doc.article ? setView('out', { dest }) : setView('article')) : setView(view, jump ? { jump } : {})
-  if (state.home === 'articles' && !state.doc) flushSync(() => set({ hero: id }))
+  if (state.home === 'articles' && !state.doc) flushSync(() => set({ hero: at }))
   stopAsking()
   stopPlanning()
   await save()
@@ -570,7 +636,7 @@ export async function openInquiry(id: string, view: View = 'desk', part?: string
     const saved = await api.get(id)
     if (mine !== trip) return
     const kept = resume(saved)
-    const doc = tidyAdvice(kept ?? saved)
+    const doc = tidyAdvice(view === 'desk' ? kept ?? saved : toSlot(kept ?? saved, slot))
     past = []
     future = []
     dirty = false
@@ -579,7 +645,7 @@ export async function openInquiry(id: string, view: View = 'desk', part?: string
     if ((view === 'read' || view === 'out') && !doc.article) view = 'article'
     set({ toast: null })
     transition(() =>
-      mine === trip && set({ doc, view, dest, from: 'article', jump, hero: state.home === 'articles' ? id : state.hero, waiting: [], planErrors: {}, queued: [], loading: false, selected: [], focus: null, editing: null, editingQuestion: null, reader: null, panel: null, saving: 'saved', clip: null, cols: null, dragging: [], canUndo: false, canRedo: false, look: null, board: view === 'desk' && doc.questions.some((q) => q.id === part) ? part! : null, rail: 'resources', leadsOf: null, about: savedAbout(doc), talks: {}, aim: null, openCheck: null, beside: null, flow: false, ...foldsOf(id), ...CALM, ...NO_PART }),
+      mine === trip && set({ doc, view, dest, from: 'article', jump, hero: state.home === 'articles' ? at : state.hero, waiting: [], planErrors: {}, queued: [], loading: false, selected: [], focus: null, editing: null, editingQuestion: null, reader: null, panel: null, saving: 'saved', clip: null, cols: null, dragging: [], canUndo: false, canRedo: false, look: null, board: view === 'desk' && doc.questions.some((q) => q.id === part) ? part! : null, rail: 'resources', leadsOf: null, about: savedAbout(doc), talks: {}, aim: null, openCheck: null, beside: null, flow: false, ...foldsOf(id), ...CALM, ...NO_PART }),
     )
     if (kept) scheduleSave()
     document.title = `${doc.title} | Zetema`
@@ -808,6 +874,7 @@ export function place(cards: Omit<Card, 'id' | 'createdAt'>[], col: string = boa
   const chapter = state.view === 'plan' ? state.doc.plan?.chapters.find((c) => c.id === col) : undefined
   let [next, ids] = m.addCards(state.doc, cards, chapter ? INBOX : col, chapter ? undefined : index)
   if (chapter) next = m.moveToChapter(next, ids, chapter.id, index)
+  if (isTable(next) && !chapter) next = guess(next, ids)
   const goal = check && questionOf(next, col)?.checks?.find((c) => c.id === check)
   if (goal) { next = assign(next, ids, col, goal.id); used('checks') }
   flip.from(ids, origin)
@@ -816,7 +883,7 @@ export function place(cards: Omit<Card, 'id' | 'createdAt'>[], col: string = boa
   if (goal) return void toast(`「${goal.text}」の材料にしました`, { undo })
   if (!quiet && boarding() !== col) {
     const q = state.doc.questions.find((x) => x.id === col)
-    toast(`「${chapter ? chapter.title || '名前のない章' : q ? q.text : state.view === 'plan' ? 'まだ使っていない材料' : '未整理'}」に置きました`, { undo })
+    toast(`「${chapter ? chapter.title || '名前のない章' : q ? [...(isTable(next) ? rowNames(next, next.cards[ids[0]]) : []), q.text].join('」の「') : state.view === 'plan' ? 'まだ使っていない材料' : '未整理'}」に置きました`, { undo })
   }
 }
 
@@ -876,7 +943,7 @@ export function foldAt(id: string) {
 
 /** 隠れている時だけ、見える所までスクロールする。openをfalseにすると、畳んだ所は開かずに、その上の考察を見せる。 */
 export function reveal(id: string, open = true) {
-  if (state.view === 'desk' && !boarding() && state.doc?.cards[id]) {
+  if (state.view === 'desk' && !boarding() && state.doc?.cards[id] && !isTable(state.doc)) {
     const path = pathTo(state.doc, id, state.opened, state.flats)
     if (path.length && open) setFolds({ opened: [...new Set([...state.opened, ...path])] })
     else if (path.length) id = path[0].split('/').at(-1)!
@@ -916,7 +983,8 @@ export function moveTo(col: string, ids = targets()) {
     const q = doc.questions.find((x) => x.id === col)
     return toast(`${ids.length > 1 ? `${ids.length}枚を` : ''}「${q?.text ?? '未整理'}」へ移しました`, { undo })
   }
-  const next = state.view === 'plan' ? m.moveToChapter(doc, ids, col) : m.moveCards(doc, ids, col)
+  const moved = state.view === 'plan' ? m.moveToChapter(doc, ids, col) : m.moveCards(doc, ids, col)
+  const next = isTable(doc) && state.view === 'desk' && col !== INBOX ? guess(moved, ids) : moved
   commit(next, { selected: [] })
   tellLoose(doc, next)
   requestAnimationFrame(() => reveal(ids[0]))
@@ -944,15 +1012,61 @@ export function remove(ids = targets()) {
   toast(`${ids.length > 1 ? `材料を${ids.length}枚消しました` : '材料を消しました'}${used ? `。記事の${used}か所で根拠にしています` : ''}`, { undo })
 }
 
-export function newMemo(col?: string) {
+export function newMemo(col?: string, rows?: string[]) {
   const doc = state.doc!
   const plan = state.view === 'plan'
   const cols = columnsNow()
   const to = col ?? m.chapterOfKey(state.focus) ?? Object.keys(cols).find((k) => cols[k].includes(state.focus ?? ''))
-  let [next, ids] = m.addCards(doc, [{ kind: 'memo', text: '' }], plan ? INBOX : to)
+  // 表では、いる材料と同じマスに書く。
+  const line = rows ?? (!col && !plan && isTable(doc) && to !== INBOX ? rowsFor(doc, doc.cards[state.focus ?? '']).slice(0, 1) : undefined)
+  let [next, ids] = m.addCards(doc, [{ kind: 'memo', text: '', ...(line?.length && { rows: line }) }], plan ? INBOX : to)
   if (plan && to) next = m.moveToChapter(next, ids, to)
   commit(next, { focus: ids[0], selected: [], editing: ids[0] })
   requestAnimationFrame(() => reveal(ids[0]))
+}
+
+/** 今いる、空いたマス。材料にいる時や、ほかの欄にいる時は何も返さない。 */
+export const cellNow = () => {
+  const el = document.activeElement
+  return state.doc && isTable(state.doc) && el?.matches('.tb-none, .tb-more') ? el.closest<HTMLElement>('[data-cell]')?.dataset.cell : undefined
+}
+
+/** 表の中の材料か、空いたマスへ移る。 */
+export function goCell(key: string) {
+  if (!isCell(key)) {
+    set({ focus: key })
+    return reveal(key)
+  }
+  set({ focus: null })
+  const cell = document.querySelector<HTMLElement>(`[data-cell="${key}"]`)
+  cell?.querySelector<HTMLElement>(':scope > .tb-none, :scope > .tb-more')?.focus({ preventScroll: true })
+  cell?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+}
+
+/** 書き終えたマスの隣へ進む。空いていれば続けて書き、材料があればそこへ移る。 */
+export function writeNext(key: string, back: boolean) {
+  const to = tableTab(state.doc!, key, back)
+  if (!to) return
+  const { q, row, card, empty } = cellAt(state.doc!, to)
+  if (state.about !== q) set({ about: q })
+  if (empty) newMemo(q, row ? [row] : [])
+  else goCell(card ?? to)
+}
+
+/** 表計算から写した表を、行、列、マスに分けて入れる。表でなければ何もしない。 */
+export function pasteGrid(text: string): boolean {
+  const doc = state.doc!
+  if (state.view !== 'desk' || boarding() || !isTable(doc)) return false
+  const grid = readGrid(text)
+  if (!grid) return false
+  const { next, rows, cols, cards } = addGrid(doc, grid)
+  if (!rows && !cols && !cards) toast('貼った表の中身は、もう全部入っています')
+  else {
+    commit(next, { selected: [] })
+    used('table')
+    toast(`表を貼りました。行${rows}つ、列${cols}つ、材料${cards}枚を足しました`, { undo })
+  }
+  return true
 }
 
 export function newChapter() {
@@ -999,7 +1113,7 @@ export interface About { q?: string; check?: string }
 /** 頼み方。省いた時は、入力欄で選んでいる頼み方と、今の会話になる。 */
 export interface How extends About { mode?: Mode; strong?: boolean; talk?: string; /** 抜き出す資料 */ resource?: string }
 
-/** 検証のために、機能を使った回数だけを数える。中身は記録しない。 */
+/** 使い方のページに印を付けるために、機能を使った回数だけを数える。中身は記録しない。 */
 export const used = (f: Feature) => void api.countUsed(f).catch(() => {})
 
 const addMessage = (msg: Omit<Message, 'id'>) => {
@@ -1297,11 +1411,11 @@ export function talkFor(q: string) {
   return messagesOf(state.doc!, now).findLast((x) => x.role === 'user')?.q === q ? now : NEW
 }
 
-/** 資料を1つ探してもらう。答えではなく、読む先だけを頼む。 */
-export function seek(q: string, check?: Pick<Check, 'id' | 'text'>) {
+/** 資料を1つ探してもらう。答えではなく、読む先だけを頼む。cellは、表の空いているマスの名前 */
+export function seek(q: string, check?: Pick<Check, 'id' | 'text'>, cell?: string) {
   const text = questionOf(state.doc!, q)?.text
   if (!text) return
-  const goal = check?.text ?? text
+  const goal = check?.text ?? cell ?? text
   set({ about: boarding() ? state.about : q, aim: check ? { q, check: check.id } : state.aim, flow: false })
   used(check ? 'checks' : 'leads')
   void ask(

@@ -34,6 +34,8 @@ export interface Card {
   ja?: true
   /** 問いの板で、本人が付けた色 */
   tint?: Tint
+  /** 表で整理する時の、当てはまる行のid。2つ以上に当てはまることもある。 */
+  rows?: string[]
   createdAt: string
 }
 
@@ -119,7 +121,7 @@ export interface Picks { list: Quote[]; note?: string; next?: number; range?: [n
 export type AssistAsk = { inquiryId: string; kind: 'checks' | 'gap' | 'map' | 'quotes'; questionId?: string; resourceId?: string; order?: string; from?: number }
 export interface AssistAnswer { checks?: string[]; gap?: Gap; points?: Point[]; note?: string; picks?: Picks }
 
-export type Feature = 'checks' | 'leads' | 'read' | 'back' | 'scout' | 'chat' | 'pick' | 'next'
+export type Feature = 'checks' | 'leads' | 'read' | 'back' | 'scout' | 'chat' | 'pick' | 'next' | 'table'
 /** 使ったことのある機能と、その回数 */
 export interface Used { used: Partial<Record<Feature, number>> }
 
@@ -178,7 +180,15 @@ export interface Plan {
   chapters: Chapter[]
   /** 選んだ筋の候補のid */
   outline?: string
+  /** 表から作る時の、記事に使う範囲。ないものは、机の全体から作る。 */
+  scope?: Scope
 }
+/** 記事に使う行か、小さな問い。allは、範囲の外の材料も並べている時 */
+export interface Scope { rows?: string[]; qs?: string[]; all?: true }
+/** 表で整理する時に比べるもの */
+export interface Row { id: string; text: string }
+/** 1つの問いから作る記事のうち、いま開いていないもの。最初の記事のidは空の文字 */
+export type Piece = { id: string } & Pick<Inquiry, 'plan' | 'article' | 'outs' | 'sent' | 'advice'>
 
 /** 筋の候補 */
 export interface Outline {
@@ -543,6 +553,13 @@ export interface Inquiry {
   leads?: Record<string, LeadMark>
   big?: Big
   scout?: Scout
+  /** 材料の並べ方。ないものは、小さな問いごとの列 */
+  layout?: 'table'
+  /** 表の行。列に戻しても残す。 */
+  rows?: Row[]
+  /** いま開いている記事のid。最初の記事にはない。plan、article、outs、sent、adviceは、この記事のもの */
+  slot?: string
+  others?: Piece[]
   createdAt: string
   updatedAt: string
 }

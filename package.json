@@ -15,7 +15,7 @@
     "start": "node scripts/start.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "test:ui": "node tests/ui.mjs && node tests/ui-assist.mjs && node tests/ui-guide.mjs && node tests/ui-chat.mjs && node tests/ui-stop.mjs && node tests/ui-plan.mjs && node tests/ui-article.mjs && node tests/ui-review.mjs && node tests/ui-read.mjs && node tests/ui-many.mjs && node tests/ui-out.mjs && node tests/ui-keep.mjs && node tests/ui-flow.mjs && node tests/ui-gist.mjs && node tests/ui-board.mjs && node tests/ui-board-many.mjs"
+    "test:ui": "node tests/ui.mjs && node tests/ui-assist.mjs && node tests/ui-guide.mjs && node tests/ui-chat.mjs && node tests/ui-stop.mjs && node tests/ui-plan.mjs && node tests/ui-article.mjs && node tests/ui-review.mjs && node tests/ui-read.mjs && node tests/ui-many.mjs && node tests/ui-out.mjs && node tests/ui-keep.mjs && node tests/ui-flow.mjs && node tests/ui-gist.mjs && node tests/ui-table.mjs && node tests/ui-table-do.mjs && node tests/ui-board.mjs && node tests/ui-board-many.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

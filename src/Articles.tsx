@@ -8,6 +8,7 @@ import { Later } from './ReadView'
 import { byTheme, sorted, toReview, type Sort } from './review'
 import { find, snippet, type Indexed } from './search'
 import { fail, useS } from './state'
+import { splitId } from './slots'
 import { askShelf, askThemes, clearShelf, setShelf, setSort, setTheme, shelf, stopShelf, stopThemes, useShelf, useSort } from './shelf'
 import { archive, askDelete, useDesks } from './desks'
 import { composing, InlineEdit, MenuButton } from './ui'
@@ -199,7 +200,7 @@ function Tile({ x, items, themed }: { x: ShelfItem; items: ShelfItem[]; themed: 
   const hero = useS((s) => s.hero === x.id)
   const [naming, setNaming] = useState(false)
   const themes = [...new Set(items.map((i) => i.theme?.name).filter((n): n is string => !!n))]
-  const shut = useDesks((s) => (s.list ? !!s.list.find((d) => d.id === x.id)?.archivedAt : !!x.archivedAt))
+  const shut = useDesks((s) => (s.list ? !!s.list.find((d) => d.id === splitId(x.id)[0])?.archivedAt : !!x.archivedAt))
   return (
     <li className={`tile${x.thumb ? '' : ' words'}`} data-tile={x.id}>
       <a data-go href={`#${x.id}/read`}>
@@ -219,9 +220,9 @@ function Tile({ x, items, themed }: { x: ShelfItem; items: ShelfItem[]; themed: 
           ...themes.filter((t) => t !== x.theme?.name).slice(0, 8).map((t, i) => ({ label: `テーマを「${t}」にする`, gap: !i, run: () => setTheme(x, t) })),
           { label: x.theme?.name ? 'テーマの名前を書く' : '新しいテーマを付ける', gap: !themes.length, run: () => setNaming(true) },
           ...(x.theme?.name ? [{ label: 'テーマを外す', run: () => setTheme(x, '') }] : []),
-          { label: '机を開く', gap: true, run: () => (location.hash = x.id) },
-          shut ? { label: '机を問いの一覧に戻す', run: () => void archive([x.id], false) } : { label: '机をしまう（記事は残る）', run: () => void archive([x.id]) },
-          { label: '消す…', danger: true, gap: true, run: () => void askDelete(x.id) },
+          { label: '机を開く', gap: true, run: () => (location.hash = splitId(x.id)[0]) },
+          shut ? { label: '机を問いの一覧に戻す', run: () => void archive([splitId(x.id)[0]], false) } : { label: '机をしまう（記事は残る）', run: () => void archive([splitId(x.id)[0]]) },
+          { label: '消す…', danger: true, gap: true, run: () => void askDelete(splitId(x.id)[0]) },
         ]} />
       </div>
     </li>

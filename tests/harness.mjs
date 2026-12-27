@@ -53,7 +53,8 @@ const audit = () =>
         const [a, b] = [lum(rgb(s.color)), lum(bg)].sort((x, y) => y - x)
         const ratio = (a + 0.05) / (b + 0.05)
         if (ratio < (parseFloat(s.fontSize) >= 24 ? 3 : 4.5)) say('濃さ', el, ratio.toFixed(2))
-        if (parseFloat(s.fontSize) < 12) say('文字', el, s.fontSize)
+        // 0pxは、狭い画面で文字を隠して絵だけにした所
+        if (parseFloat(s.fontSize) < 12 && parseFloat(s.fontSize) > 0) say('文字', el, s.fontSize)
       }
       if (el.matches('button, input, textarea, a') && !el.matches('.link, .take, .cite, .rich a, .reading .part a, .sources a, label input, .switch input, .answer a, .editor *, .q-input, .world .card *, .world .word') && r.height < 43.5) say('押せる範囲', el, Math.round(r.height))
     }

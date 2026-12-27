@@ -13,8 +13,9 @@ import next from './shots/next.webp'
 import pick from './shots/pick.webp'
 import read from './shots/read.webp'
 import scout from './shots/scout.webp'
+import table from './shots/table.webp'
 
-const SHOT: Record<Feature, string> = { back, chat, checks, leads, next, pick, read, scout }
+const SHOT: Record<Feature, string> = { back, chat, checks, leads, next, pick, read, scout, table }
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
 
 const useUsed = () => {

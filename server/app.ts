@@ -49,9 +49,9 @@ export function createApp(store: Store, port: number) {
   app.get('/api/inquiries', async (c) => c.json(await store.list()))
   app.get('/api/trash', async (c) => c.json(await store.trashed()))
   app.post('/api/inquiries', async (c) => {
-    const { title, scout } = await c.req.json<{ title: string; scout?: boolean }>()
+    const { title, scout, table } = await c.req.json<{ title: string; scout?: boolean; table?: boolean }>()
     if (!title?.trim()) throw new ImportError('問いを書いてください')
-    return c.json(await store.create(title.trim(), scout ? { scout: { on: true } } : {}))
+    return c.json(await store.create(title.trim(), { ...(scout && { scout: { on: true } }), ...(table && { layout: 'table' as const }) }))
   })
   app.get('/api/inquiries/:id', async (c) => c.json(await store.get(c.req.param('id'))))
   app.put('/api/inquiries/:id', async (c) => {
@@ -288,8 +288,8 @@ export function createApp(store: Store, port: number) {
   // 記事の一覧と見直し。ここからは、記事の中身も更新日も変えない。
   const shelf = async () => {
     const [all, more] = await Promise.all([store.digests(), store.shelf()])
-    const list = all.filter((d) => d.item)
-    return { items: list.map((d): ShelfItem => ({ ...more[d.summary.id], ...d.item! })), segs: list.flatMap((d) => d.segs), list }
+    const list = all.flatMap((d) => [d, ...(d.more ?? [])]).filter((d) => d.item)
+    return { items: list.map((d): ShelfItem => ({ ...more[d.item!.id], ...(more[d.summary.id]?.archivedAt && { archivedAt: more[d.summary.id].archivedAt }), ...d.item! })), segs: list.flatMap((d) => d.segs), list }
   }
   app.get('/api/articles', async (c) => c.json((await shelf()).items))
   app.get('/api/articles/text', async (c) => c.json((await shelf()).segs))
@@ -302,12 +302,12 @@ export function createApp(store: Store, port: number) {
     for (const d of list) {
       if (!d.files.length) continue
       const got = await checkFiles(d.files, where, { mark: markLocal, read: readLocal }, changes)
-      if (got.length) out[d.summary.id] = got
+      if (got.length) out[d.item!.id] = got
     }
     return c.json(out)
   })
   app.get('/api/articles/:id/figure', async (c) => {
-    const got = (await store.digests()).find((d) => d.summary.id === c.req.param('id'))?.figure
+    const got = (await shelf()).list.find((d) => d.item!.id === c.req.param('id'))?.figure
     if (!got) throw new NotFound('図がありません')
     return c.json(got)
   })

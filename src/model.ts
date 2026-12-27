@@ -1,4 +1,5 @@
 import { INBOX, type Canvas, type Card, type Chapter, type Inquiry, type Outline, type Plan, type Resource } from '../shared/types'
+import { inScope } from './tabledesk'
 
 /** 机の中身を変える関数。すべて新しい値を返すので、前の値をそのまま取り消しに使える。 */
 
@@ -150,7 +151,7 @@ const withChapters = (d: Inquiry, chapters: Chapter[]): Inquiry => ({ ...d, plan
 export function planColumns(d: Inquiry): Record<string, string[]> {
   const chapters = chaptersOf(d).map((c) => [c.id, c.cards.filter((id) => d.cards[id])] as const)
   const used = new Set(chapters.flatMap(([, ids]) => ids))
-  return { ...Object.fromEntries(chapters), [UNUSED]: order(d).flatMap((c) => d.columns[c] ?? []).filter((id) => !used.has(id)) }
+  return { ...Object.fromEntries(chapters), [UNUSED]: order(d).flatMap((c) => d.columns[c] ?? []).filter((id) => !used.has(id) && inScope(d, id)) }
 }
 
 /** 今の問いの並びを、そのまま章にする。 */
@@ -218,7 +219,7 @@ export function applyOutline(d: Inquiry, o: Outline): Inquiry {
       if (old.from) best.from = old.from
     } else kept.push({ ...old, cards: old.cards.filter((id) => d.cards[id] && !used.has(id)) })
   }
-  const plan: Plan = { chapters: [...next, ...kept], outline: o.id }
+  const plan: Plan = { chapters: [...next, ...kept], outline: o.id, ...(d.plan?.scope && { scope: d.plan.scope }) }
   return { ...d, plan }
 }
 

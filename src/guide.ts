@@ -33,7 +33,7 @@ export interface Guide {
   /** 本物の机で使う時に、先に知っておくとよいこと */
   note: string
   shot: string
-  desk: 'practice-desk' | 'practice-scout'
+  desk: 'practice-desk' | 'practice-scout' | 'practice-table'
   /** 案内の置き場。操作する所と重ならない側に置く。 */
   side: 'left' | 'right'
 }
@@ -137,6 +137,19 @@ export const GUIDES: Guide[] = [
     ],
     won: '話題ごとに会話を分け、頼み方を変えられました。',
     note: 'Webを見るのは「読む資料を探す」と「比べて調べる」だけです。答えるモデルは、頼み方に合わせて変わります',
+  },
+  {
+    id: 'table', name: '表で整理', scene: 'いくつかを比べる', desk: 'practice-table', side: 'right', shot: '鳥を行、小さな問いを列にして、材料を並べた表',
+    after: '比べる時は、始める時に「表で整理」を選ぶ。同じ表から、1つずつの記事も、横に比べる記事も作れる',
+    when: '野鳥の見分け方や道具選びのように、いくつかを同じ項目で調べる時',
+    steps: [
+      { text: '最初の画面で「表で整理」を選んで、問いを書く' },
+      { text: '材料を、当てはまるマスに置く', here: '未整理の「ツツピー」の材料をつかんで、「シジュウカラ」の「鳴き声」に置く', at: '[data-cell="practice-b2 practice-r1"]', from: '[data-card="practice-e8"]', done: (s) => !s.doc?.columns.inbox.includes('practice-e8') },
+      { text: '「組み立てる」で記事の範囲を選び、「章にする」を押す', here: '「組み立てる」へ移り、「メジロ」を選んで「章にする」を押す', at: '.top .tabs button:nth-child(2), .pick', done: (s) => !!s.doc?.plan?.chapters.length || !!s.doc?.slot },
+      { text: '「別の記事を作る」で、同じ材料からもう1本作る', here: '「別の記事を作る」を押す。次は「小さな問いを選ぶ」で、鳴き声だけの記事も作れます', at: '.slots > .btn', done: (s) => !!s.doc?.slot },
+    ],
+    won: '同じ表の材料から、2本目の記事を作り始めました。',
+    note: '始めた後でも、題名の横の「…」から、列と表を行き来できます。材料は減りません。表計算の表は、机に貼るだけで入ります',
   },
 ]
 export const guideOf = (id: Feature | null) => GUIDES.find((g) => g.id === id)

@@ -65,11 +65,12 @@ function Inquiries({ tab }: { tab: Exclude<Tab, 'articles' | 'guide'> }) {
   const trash = useDesks((s) => s.trash)
   const picked = useDesks((s) => s.picked)
   const [title, setTitle] = useState('')
+  const [table, setTable] = useState(false)
   const [q, setQ] = useState('')
   const create = async (scout = false) => {
     if (!title.trim()) return
     try {
-      location.hash = (await api.create(title, scout)).id
+      location.hash = (await api.create(title, scout, table)).id
     } catch (e) {
       fail(e)
     }
@@ -97,6 +98,16 @@ function Inquiries({ tab }: { tab: Exclude<Tab, 'articles' | 'guide'> }) {
           />
           <button className="btn primary big" disabled={!title.trim()}>机を開く</button>
         </div>
+        {/* 一覧を見に来ただけの時は邪魔をしないよう、問いを書き始めてから出す。 */}
+        {title.trim() && <div className="kinds" role="radiogroup" aria-label="材料の並べ方">
+          {([[false, '列で整理', '問いを分けて、1つずつ答える', <><i /><i /><i /></>], [true, '表で整理', 'いくつかを、同じ項目で比べる', [...Array(9)].map((_, i) => <i key={i} />)]] as const).map(([v, name, say, pic]) => (
+            <label key={name} className="kind">
+              <input type="radio" name="layout" checked={table === v} onChange={() => setTable(v)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void create() } }} />
+              <span className={`mini${v ? ' grid' : ''}`} aria-hidden="true">{pic}</span>
+              <span><b>{name}</b><span className="meta">{say}</span></span>
+            </label>
+          ))}
+        </div>}
         <p className="k-or">まだテーマだけなら<button type="button" className="btn text" disabled={!title.trim()} onClick={() => void create(true)}>下見から始める</button><span className="meta">論点と、最初に読む資料だけを見られます</span></p>
       </form>
       {tab === 'inquiries' && <GuideCard />}

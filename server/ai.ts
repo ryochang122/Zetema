@@ -8,6 +8,7 @@ import { leadsOf } from '../src/leads'
 import { KINDS, type AskEvent, type Inquiry, type Link, type Mode } from '../shared/types'
 import { launch } from './exec'
 import { SPARE, type Use } from './models'
+import { isTable, rowsOf, tagCard } from '../src/tabledesk'
 
 const run = promisify(execFile)
 
@@ -76,9 +77,10 @@ export function buildPrompt(doc: Inquiry, message: string, cardIds: string[], ex
     const c = doc.cards[id]
     if (!c) return ''
     const from = [c.who, c.source?.title, c.source?.page && `${c.source.page}ページ`, c.source?.file].filter(Boolean).join('、')
-    return `- [${KINDS[c.kind]}${from ? `：${from}` : ''}] ${c.text}${c.ja && c.source?.quote ? `（原文：${c.source.quote}）` : ''}`
+    return `- [${KINDS[c.kind]}${from ? `：${from}` : ''}] ${tagCard(doc, id)}${c.text}${c.ja && c.source?.quote ? `（原文：${c.source.quote}）` : ''}`
   }
   const parts = [`# 調べている問い\n${doc.title}`]
+  if (isTable(doc) && rowsOf(doc).length) parts.push(`# 比べるもの\n${rowsOf(doc).map((r) => `- ${r.text}`).join('\n')}\n\n本人は、比べるものを行、小さな問いを列にした表で整理しています。材料の〈〉は、当てはまる行です。`)
   if (doc.premises.length) parts.push(`# 前提\n${doc.premises.map((p) => `- ${p}`).join('\n')}`)
   if (doc.questions.length) parts.push(`# 小さな問い\n${doc.questions.map((q) => `- ${q.text}${q.answer ? `（今の答え：${q.answer}）` : ''}`).join('\n')}`)
   const here = doc.questions.find((q) => q.id === questionId)

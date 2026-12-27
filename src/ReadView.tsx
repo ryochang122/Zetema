@@ -10,6 +10,7 @@ import { backToDesk, fail, get, set, setView, useS } from './state'
 import { addDue, dropDue, loadShelf, snooze, stillTrue, useItem, useShelf } from './shelf'
 import { composing, MenuButton, useKeepPlace } from './ui'
 import { Icon } from './icons'
+import { artId } from './slots'
 
 /** 記事を読む表示。記事のブロックをそのまま、読むだけの形で出す。 */
 
@@ -70,23 +71,23 @@ export function ReadView({ doc }: { doc: Inquiry }) {
   const labels = useLabels(doc)
   const ref = useRef<HTMLDivElement>(null)
   const jump = useS((s) => s.jump)
-  const item = useItem(doc.id)
+  const item = useItem(artId(doc))
   const parts = shown(doc)
   const canFold = long(parts)
-  const [mode, setMode] = useState(() => (jump ? 'all' : modes.get(doc.id) ?? 'gist'))
+  const [mode, setMode] = useState(() => (jump ? 'all' : modes.get(artId(doc)) ?? 'gist'))
   const [open, setOpen] = useState<Set<string>>(new Set())
   const all = !canFold || mode === 'all'
   const keep = useMemo(() => gist(parts), [a.parts])
   useKeepPlace(ref, '.part, .art-head > *')
   useLayoutEffect(() => {
-    if (ref.current && !get().jump) ref.current.scrollTop = places.get(doc.id) ?? 0
+    if (ref.current && !get().jump) ref.current.scrollTop = places.get(artId(doc)) ?? 0
     // 矢印とSpaceで、そのまま読み進められるようにする。
     ref.current?.focus({ preventScroll: true })
-  }, [doc.id])
+  }, [artId(doc)])
   useEffect(() => {
-    void api.countRead(doc.id).catch(fail)
+    void api.countRead(artId(doc)).catch(fail)
     void loadShelf(false)
-  }, [doc.id])
+  }, [artId(doc)])
   useEffect(() => {
     if (!jump) return
     const go = (again = false) => {
@@ -102,7 +103,7 @@ export function ReadView({ doc }: { doc: Inquiry }) {
     setTimeout(() => go(true), 700)
   }, [jump])
   const choose = (m: 'gist' | 'all') => {
-    modes.set(doc.id, m)
+    modes.set(artId(doc), m)
     setMode(m)
     setOpen(new Set())
   }
@@ -121,7 +122,7 @@ export function ReadView({ doc }: { doc: Inquiry }) {
   )
   return (
     <Labels value={labels}>
-      <div ref={ref} className={`article reading read${a.hideCites ? ' quiet' : ''}`} tabIndex={-1} onScroll={(e) => places.set(doc.id, e.currentTarget.scrollTop)} onClick={onCite}>
+      <div ref={ref} className={`article reading read${a.hideCites ? ' quiet' : ''}`} tabIndex={-1} onScroll={(e) => places.set(artId(doc), e.currentTarget.scrollTop)} onClick={onCite}>
         <article className="paper">
           <header className="art-head">
             <h1 className="art-title read-title" style={{ viewTransitionName: 'art-title' }}>{a.title.trim() || doc.title}</h1>
@@ -152,8 +153,8 @@ export function ReadView({ doc }: { doc: Inquiry }) {
 /** 答えのすぐ下で、今も正しいかを決める。 */
 function Check({ doc }: { doc: Inquiry }) {
   const a = doc.article!
-  const item = useItem(doc.id)
-  const files = useShelf((s) => s.files[doc.id])
+  const item = useItem(artId(doc))
+  const files = useShelf((s) => s.files[artId(doc)])
   const today = localDay(a.checkedAt) === localDay(new Date())
   // 残っている確かめることは、右の欄に全部出しているので、ここでは繰り返さない。
   const reasons = item ? reasonsOf(item, files ?? [], new Date()).filter((r) => r.type !== 'todo') : []
@@ -170,7 +171,7 @@ function Check({ doc }: { doc: Inquiry }) {
 }
 
 function Why({ doc, r }: { doc: Inquiry; r: Reason }) {
-  const item = useItem(doc.id)!
+  const item = useItem(artId(doc))!
   return (
     <section className="why" aria-label="見直す理由">
       <div className="why-head">
@@ -202,7 +203,7 @@ export function ReadSide({ doc }: { doc: Inquiry }) {
   const a = doc.article!
   const cite = useS((s) => s.cite)
   const items = useShelf((s) => s.items)
-  const item = useItem(doc.id)
+  const item = useItem(artId(doc))
   const no = numbers(a)
   const heads = shown(doc).filter(heading)
   const near = item && items ? related(item, items) : []
@@ -230,7 +231,7 @@ export function ReadSide({ doc }: { doc: Inquiry }) {
             <ul className="left-todos">{todos.map((t) => <li key={t.id}><span>{t.text}</span><button type="button" className="btn small text" title="この問いを机に足して、広げるに移る" onClick={() => backToDesk(t.text)}>机に足して調べる</button></li>)}</ul>
           </>
         )}
-        {item && <Dues key={doc.id} item={item} />}
+        {item && <Dues key={artId(doc)} item={item} />}
         {past.length > 0 && (
           <>
             <h2>答えの移り変わり</h2>

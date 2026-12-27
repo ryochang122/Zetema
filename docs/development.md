@@ -33,6 +33,8 @@
 | `src/LeadsView.tsx`、`src/leads.ts` | 手がかりの棚 |
 | `src/ReadAid.tsx`、`src/reading.ts` | 文字の読み取りと、英語と日本語の並び |
 | `src/PicksView.tsx`、`src/passages.ts`、`server/quotes.ts` | 材料の候補 |
+| `src/TableView.tsx`、`src/tabledesk.ts` | 表で整理する机と、行、列、マスの計算 |
+| `src/SlotBar.tsx`、`src/slots.ts` | 1つの問いから作る、何本かの記事の行き来 |
 | `src/BigView.tsx` | 大きな問いの見直し |
 | `src/ScoutView.tsx` | 下見 |
 | `src/StepBar.tsx`、`src/next.ts` | 次の一歩。机の様子だけから決め、AIは使わない |

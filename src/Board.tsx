@@ -11,9 +11,12 @@ import * as flip from './flip'
 import { commit, get, importFiles, importUrl, place, set, targets, tellLoose, toast, undo, used, useS } from './state'
 
 /** 考察の下に出る材料は、場所ごとに別の名前でつかむ。元の材料のidは、dataに入っている。 */
-const idOf = (a: Active) => String(a.data.current?.card ?? a.id)
+export const idOf = (a: Active) => String(a.data.current?.card ?? a.id)
 
 const EASE = 'cubic-bezier(.2,.9,.25,1.12)'
+
+/** 表の机でも、同じ動きで離す。 */
+export const DROP = { duration: 320, easing: EASE, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } } }) }
 
 /** 材料は指のある列の中で一番近い材料に、問いの列は列同士だけに反応させる。 */
 const collide: CollisionDetection = (a) => {
@@ -150,7 +153,7 @@ export function Board({ doc, columns, row, groups, move, moveGroup, children }: 
       {children(cols, dragging.length > 0 || !!dragCol)}
       <DragOverlay
         zIndex={60}
-        dropAnimation={{ duration: 320, easing: EASE, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } } }) }}
+        dropAnimation={DROP}
       >
         {lead ? (
           <div className={`card lifted${dragging.length > 1 ? ' stack' : ''}`}>
@@ -166,7 +169,7 @@ export function Board({ doc, columns, row, groups, move, moveGroup, children }: 
 }
 
 /** 資料の文、AIの返事、ほかのアプリの文やファイルを受け取る場所 */
-export function useNativeDrop(col: string, row: boolean) {
+export function useNativeDrop(col: string, row: boolean, rows?: string[]) {
   const [at, setAt] = useState<number | null>(null)
   const props = {
     onDragOver: (e: React.DragEvent) => {
@@ -181,16 +184,18 @@ export function useNativeDrop(col: string, row: boolean) {
     onDrop: (e: React.DragEvent) => {
       e.preventDefault()
       e.stopPropagation()
-      const i = at ?? undefined
+      // 表のマスでは、列の中の位置と数え方が違うので、最後に足す。
+      const i = rows ? undefined : at ?? undefined
+      const own = rows?.length ? { rows } : {}
       setAt(null)
       const got = read(e)
       const rect = new DOMRect(e.clientX - 40, e.clientY - 20, 220, 60)
       getSelection()?.removeAllRanges()
       set({ clip: null })
-      if (got.card) place([got.card], col, i, rect, true)
+      if (got.card) place([{ ...got.card, ...own }], col, i, rect, true)
       else if (got.files) void importFiles(got.files)
       else if (got.url) void importUrl(got.url)
-      else if (got.text) place([{ kind: 'memo', text: got.text }], col, i, rect, true)
+      else if (got.text) place([{ kind: 'memo', text: got.text, ...own }], col, i, rect, true)
     },
   }
   return [at, props] as const

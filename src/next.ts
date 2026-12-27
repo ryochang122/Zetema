@@ -1,6 +1,7 @@
 import type { Inquiry, Question } from '../shared/types'
 import { changed, progress, questionOf, stateOf } from './checks'
 import { type Lead, leadsOf } from './leads'
+import { gaps, isTable, rowsOf } from './tabledesk'
 
 /** 次の一歩。机の様子だけから決めるので、待たずに出せて、日が空いても続きが分かる。 */
 export type Step =
@@ -11,7 +12,7 @@ export type Step =
   | { kind: 'read'; lead: Lead }
   | { kind: 'pick'; resource: string; title: string }
   | { kind: 'choose'; n: number }
-  | { kind: 'seek'; check?: string; text: string; again?: true }
+  | { kind: 'seek'; /** 表の、まだ材料のないマス */ gap?: { row: string; q: string }; check?: string; text: string; again?: true }
   | { kind: 'weigh'; n: number }
 
 const done = (q: Question) => !!q.answer?.trim()
@@ -28,7 +29,7 @@ export function focusOf(d: Inquiry): Question | undefined {
 
 /** skipは、今読み終えようとしている資料。続きの候補から外す。 */
 export function nextStep(d: Inquiry, id?: string | null, skip?: string): Step | undefined {
-  if (!d.questions.length) return
+  if (!d.questions.length || (isTable(d) && !rowsOf(d).length)) return
   const q = questionOf(d, id) ?? focusOf(d)
   if (changed(d).length && (!q || done(q))) return { kind: 'back' }
   if (!q || done(q)) {
@@ -43,6 +44,11 @@ export function nextStep(d: Inquiry, id?: string | null, skip?: string): Step | 
   const used = new Set(Object.values(d.cards).map((c) => c.source?.resourceId))
   const half = leads.find((l) => l.resourceId && l.resourceId !== skip && l.state !== 'skip' && !used.has(l.resourceId))
   if (half) return { kind: 'pick', resource: half.resourceId!, title: half.title }
+  // 表では、空いているマスが、そのまま確かめることになる。一度探した所は飛ばす。
+  const sought = (t: string) => d.chat.some((m) => m.role === 'user' && m.mode === 'find' && m.q === q.id && m.text.includes(`「${t}」`))
+  const gap = isTable(d) ? gaps(d, q.id).find((r) => !sought(gapName(r.text, q.text))) : undefined
+  if (gap && !leads.some((l) => !l.resourceId && l.state === 'next')) return { kind: 'seek', text: gapName(gap.text, q.text), gap: { row: gap.text, q: q.text } }
+  if (isTable(d) && !gap && cards && !p.all) return { kind: 'answer', n: cards }
   if (!p.all && cards >= 3) return { kind: 'answer', n: cards }
   const wait = leads.filter((l) => !l.resourceId && l.state !== 'skip')
   const next = wait.find((l) => l.state === 'next')
@@ -56,6 +62,8 @@ export function nextStep(d: Inquiry, id?: string | null, skip?: string): Step | 
   return cards ? { kind: 'answer', n: cards } : seek(q.text)
 }
 
+const gapName = (row: string, q: string) => `${row}：${q}`
+
 /** 一覧に出す、一行の言い方 */
 export function stepLine(d: Inquiry): string | undefined {
   const s = nextStep(d)
@@ -63,7 +71,7 @@ export function stepLine(d: Inquiry): string | undefined {
   if (!s) return d.scout?.on && d.scout.points?.length ? '下見の論点から、問いを選ぶ' : undefined
   if (s.kind === 'back') return '小さな答えを、大きな問いに返す'
   if (s.kind === 'plan') return d.article || d.plan?.chapters.length ? undefined : '答えがそろいました。章に組み立てる'
-  return q && `「${q.text}」${stepText(s)}`
+  return q && (s.kind === 'seek' && s.gap ? stepText(s) : `「${q.text}」${stepText(s)}`)
 }
 const cut = (t: string, n = 28) => (t.length > n ? `${t.slice(0, n)}…` : t)
 export function stepText(s: Step): string {
@@ -76,6 +84,6 @@ export function stepText(s: Step): string {
     case 'read': return `「${cut(s.lead.title)}」を読む`
     case 'pick': return `「${cut(s.title)}」から、使える所を選ぶ`
     case 'choose': return `手がかり${s.n}件から、読む1本を選ぶ`
-    case 'seek': return s.again ? (s.check ? `「${cut(s.text)}」をもう一度探す。なければ「見つからない」にする` : 'もう一度探す。なければ、問いの言い方を変えてみる') : s.check ? `「${cut(s.text)}」を確かめる資料を探す` : '読む資料を探す'
+    case 'seek': return s.gap ? `「${cut(s.gap.row)}」の「${cut(s.gap.q)}」が、まだありません` : s.again ? (s.check ? `「${cut(s.text)}」をもう一度探す。なければ「見つからない」にする` : 'もう一度探す。なければ、問いの言い方を変えてみる') : s.check ? `「${cut(s.text)}」を確かめる資料を探す` : '読む資料を探す'
   }
 }

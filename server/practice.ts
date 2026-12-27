@@ -4,7 +4,7 @@ import type { Inquiry, Picks, Point, Resource } from '../shared/types'
  * 「使い方」から開く、練習用の机。どの機能もAIを待たずに試せるよう、地図、手がかり、訳を先に入れておく。
  * 文はすべて練習用に作ったもので、本当の研究や本人の机の中身は使わない。
  */
-export const PRACTICE = { desk: 'practice-desk', scout: 'practice-scout', paper: 'practice-paper' } as const
+export const PRACTICE = { desk: 'practice-desk', scout: 'practice-scout', table: 'practice-table', paper: 'practice-paper' } as const
 
 const wiki = (t: string) => `https://ja.wikipedia.org/wiki/${encodeURIComponent(t)}`
 const base = (id: string, title: string, now: string): Inquiry => ({ id, rev: 1, title, premises: [], questions: [], columns: { inbox: [] }, cards: {}, resources: [], chat: [], createdAt: now, updatedAt: now })
@@ -51,8 +51,27 @@ export function practice(now = new Date().toISOString()): { desks: Inquiry[]; pa
       { id: 'practice-m4', role: 'ai', text: `[カフェイン（Wikipedia）](${wiki('カフェイン')}) は、体の中での働きと、抜けるまでの時間の説明があります。\n\n[睡眠（Wikipedia）](${wiki('睡眠')}) は、眠りの深さの段階を説明しています。\n\n[コーヒー（Wikipedia）](${wiki('コーヒー')}) は、いれ方によるカフェインの量の違いに触れています。`, talk: 'practice-t2', q: q1, at: now },
     ],
   }
+  const [b1, b2, b3] = ['practice-b1', 'practice-b2', 'practice-b3']
+  const [r1, r2, r3] = ['practice-r1', 'practice-r2', 'practice-r3']
+  const bird = (id: string, text: string, ...rows: string[]) => ({ ...card(id, text), ...(rows.length && { rows }) })
+  const birds: Inquiry = {
+    ...base(PRACTICE.table, '練習：身近な野鳥は、どう見分けるか', now), layout: 'table',
+    rows: [{ id: r1, text: 'シジュウカラ' }, { id: r2, text: 'メジロ' }, { id: r3, text: 'ウグイス' }],
+    questions: [{ id: b1, text: '見た目の特徴' }, { id: b2, text: '鳴き声' }, { id: b3, text: '見られる場所' }],
+    columns: { [b1]: ['practice-e1', 'practice-e2', 'practice-e3'], [b2]: ['practice-e4', 'practice-e5'], [b3]: ['practice-e6', 'practice-e7'], inbox: ['practice-e8'] },
+    cards: Object.fromEntries([
+      bird('practice-e1', '胸からおなかに、黒いネクタイのような線がある', r1),
+      bird('practice-e2', '目のまわりが白い', r2),
+      bird('practice-e3', '黄緑色が鮮やかならメジロ。茶色っぽければウグイス', r2, r3),
+      bird('practice-e4', 'チー、チーと細い声で鳴く', r2),
+      bird('practice-e5', '春に、ホーホケキョとさえずる', r3),
+      bird('practice-e6', '公園や庭の木。巣箱も使う', r1),
+      bird('practice-e7', '花の蜜を吸いに、梅や椿に来る', r2),
+      bird('practice-e8', 'ツツピー、ツツピーとくり返す'),
+    ].map((c) => [c.id, c])),
+  }
   return {
-    desks: [desk, { ...base(PRACTICE.scout, '練習：コーヒーと眠り', now), scout: { on: true, points: POINTS, note: '練習用の地図です。本物は、テーマを書くとAIがWebを調べて作ります。' } }],
+    desks: [desk, birds, { ...base(PRACTICE.scout, '練習：コーヒーと眠り', now), scout: { on: true, points: POINTS, note: '練習用の地図です。本物は、テーマを書くとAIがWebを調べて作ります。' } }],
     paper: { resource: paper, blocks: PAPER.map(([text]) => ({ type: 'p', text })), ja: Object.fromEntries(PAPER), picks: { [q1]: { list: [
       { id: 'practice-n1', text: PAPER[2][1], quote: PAPER[2][0], ja: true, why: '飲んだ日と飲まない日の、寝つきの違い', kind: 'fact', check: 'practice-k1', block: 2 },
       { id: 'practice-n2', text: PAPER[3][1], quote: PAPER[3][0], ja: true, why: '人によって違う時の、読み取り方の注意', kind: 'view', check: 'practice-k2', block: 3 },

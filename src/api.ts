@@ -42,7 +42,7 @@ export interface Content {
 
 export const api = {
   list: () => call<Summary[]>('/inquiries'),
-  create: (title: string, scout = false) => call<Inquiry>('/inquiries', json('POST', { title, scout })),
+  create: (title: string, scout = false, table = false) => call<Inquiry>('/inquiries', json('POST', { title, scout, table })),
   get: (id: string) => call<Inquiry>(`/inquiries/${id}`),
   /** 画面を閉じる時の送信は、ブラウザの決まりで64KBまでしか残らない。大きい時は state.ts の控えに任せる。 */
   save: (d: Inquiry, leaving = false) => {

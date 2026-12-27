@@ -1,5 +1,6 @@
 import type { Body, FileChange, Inquiry, Seg, SegKind, ShelfItem, Source, Summary } from '../shared/types'
 import { stepLine } from '../src/next'
+import { artId, openSlot } from '../src/slots'
 import { citesOf, isEmpty, textOf } from '../src/article'
 
 /** 問いのファイル一つから、一覧と検索に要る分だけを取り出したもの。元のファイルが変わるまで使い回す。 */
@@ -11,12 +12,22 @@ export interface Digest {
   figure?: Pick<Body, 'html' | 'look'>
   /** 根拠にしているローカルのファイルの箇所 */
   files: { card: string; source: Source }[]
+  /** 同じ問いの、ほかの記事 */
+  more?: Digest[]
 }
 
 const KIND: Partial<Record<Body['type'], SegKind>> = { h: 'h', p: 'p', quote: 'quote', table: 'table', code: 'code', image: 'caption', figure: 'caption' }
 const bare = (url: string) => url.replace(/#.*$/, '').replace(/\/$/, '')
 
 export function digest(d: Inquiry): Digest {
+  const now = one(d)
+  const more = (d.others ?? []).map((s) => one(openSlot(d, s.id))).filter((x) => x.item)
+  if (!more.length) return now
+  // 開いている記事がまだ空でも、ほかに記事があれば、一覧で「記事あり」と分かるようにする。
+  return { ...now, summary: { ...now.summary, article: now.summary.article ?? more[0].summary.article }, more }
+}
+
+function one(d: Inquiry): Digest {
   const summary: Summary = {
     id: d.id, title: d.title, questions: d.questions.map((q) => q.text), cards: Object.keys(d.cards).length, resources: d.resources.length, chapters: d.plan?.chapters.length ?? 0, updatedAt: d.updatedAt,
   }
@@ -28,14 +39,15 @@ export function digest(d: Inquiry): Digest {
 
   const title = a.title.trim() || d.title
   summary.article = title
-  const segs: Seg[] = [{ id: d.id, part: 'title', kind: 'title', text: title }]
-  if (a.answer.trim()) segs.push({ id: d.id, part: 'answer', kind: 'answer', text: a.answer })
+  const id = artId(d)
+  const segs: Seg[] = [{ id, part: 'title', kind: 'title', text: title }]
+  if (a.answer.trim()) segs.push({ id, part: 'answer', kind: 'answer', text: a.answer })
   let under: string | undefined
   for (const p of parts) {
     const kind = KIND[p.type]
     const text = textOf(p).trim()
     if (p.type === 'h') under = text
-    if (kind && text) segs.push({ id: d.id, part: p.id, kind, text: text.slice(0, 4000), ...(under && p.type !== 'h' && { under }) })
+    if (kind && text) segs.push({ id, part: p.id, kind, text: text.slice(0, 4000), ...(under && p.type !== 'h' && { under }) })
   }
 
   const used = [...new Set(parts.flatMap(citesOf))].flatMap((id) => (d.cards[id]?.source ? [{ card: id, source: d.cards[id].source! }] : []))
@@ -54,7 +66,7 @@ export function digest(d: Inquiry): Digest {
     summary, segs, files,
     ...(pic?.type === 'figure' && { figure: { html: pic.html, look: pic.look } }),
     item: {
-      id: d.id, title, answer: a.answer, checkedAt: a.checkedAt, updatedAt: d.updatedAt,
+      id, title, answer: a.answer, checkedAt: a.checkedAt, updatedAt: d.updatedAt,
       todos: a.todos.filter((t) => !t.done).map((t) => t.text), sources: [...sources].slice(0, 40).map(([key, title]) => ({ key, title })),
       ...(!a.answer.trim() && { lead: segs.filter((s) => s.kind === 'h').slice(0, 4).map((s) => s.text).join('、') }),
       ...(files.length && { local: true as const }), ...(a.seen?.length && { seen: a.seen }),
